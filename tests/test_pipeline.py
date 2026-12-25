@@ -162,7 +162,10 @@ def test_voice_handler_lazy_groq_client():
     import telegram_bot.voice_handler as vh
     # Module import should not instantiate Groq client immediately
     assert vh._client is None
-    with patch("telegram_bot.voice_handler.Groq") as mock_groq:
+    # The module refuses to build a client without a key, so this test used to fail on any
+    # machine that had no GROQ_API_KEY exported. It is about laziness, not about the key.
+    with patch("telegram_bot.voice_handler.Groq") as mock_groq, \
+            patch("telegram_bot.voice_handler.GROQ_API_KEY", "test-key"):
         mock_groq.return_value = MagicMock()
         client = vh._get_groq_client()
         assert client is not None
