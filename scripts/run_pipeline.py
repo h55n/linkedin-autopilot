@@ -23,7 +23,8 @@ def now_ist():
 def canonical_url(url: str) -> str:
     return url.split("?")[0].strip("/")
 
-async def run_pipeline_logic():
+async def run_pipeline_logic() -> int:
+    """Run the morning pipeline. Returns the process exit code: 0 sent a brief, 1 did not."""
     log.info("=== GitHub Actions: morning pipeline starting ===")
     
     state = read_state()
@@ -33,7 +34,7 @@ async def run_pipeline_logic():
     if state.get("date") == today and state.get("status") in ("waiting", "reminder_sent", "draft_sent", "posted", "skipped"):
         log.info(f"Pipeline already ran today (status: {state.get('status')}).")
         if not os.getenv("RUN_NOW") and not os.getenv("FORCE"):
-            return
+            return 0
 
     update_state(status="processing")
     
@@ -43,14 +44,14 @@ async def run_pipeline_logic():
         if not stories:
             await send_message("No stories found today. Scraping failed.")
             update_state(status="failed")
-            return
+            return 1
             
         log.info("Step 2: Scoring and ranking...")
         picks = rank_and_pick(stories)
         if not picks:
             await send_message("No valid picks found today after scoring.")
             update_state(status="failed")
-            return
+            return 1
             
         log.info("Step 3: Generating brief...")
         brief = generate_morning_brief(picks)
@@ -79,6 +80,7 @@ async def run_pipeline_logic():
         log.info("Step 4: Sending brief to Telegram...")
         await send_message(brief)
         log.info("=== Morning brief sent successfully ===")
+        return 0
         
     except Exception as e:
         log_error("Pipeline failed", e)
@@ -87,8 +89,9 @@ async def run_pipeline_logic():
         except Exception:
             pass
         update_state(status="failed")
+        return 1
 
 if __name__ == "__main__":
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-    asyncio.run(run_pipeline_logic())
+    sys.exit(asyncio.run(run_pipeline_logic()))
